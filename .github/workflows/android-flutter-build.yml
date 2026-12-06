@@ -130,6 +130,16 @@ jobs:
         shell: pwsh
         run: cargo install wasm-bindgen-cli --version 0.2.122 --locked
 
+      - name: Install CI Emscripten SDK
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path .ci-tools | Out-Null
+          $emsdkUrl = "https" + "://https://github.com"
+          git clone --depth 1 $emsdkUrl .ci-tools/emsdk
+          & .\.ci-tools\emsdk\emsdk.bat install latest
+          & .\.ci-tools\emsdk\emsdk.bat activate latest
+          "$PWD\.ci-tools\emsdk\upstream\emscripten" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
       - name: Prepare Android bindgen libclang
         shell: pwsh
         run: |
