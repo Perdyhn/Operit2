@@ -31,6 +31,7 @@ jobs:
             diffutils \
             flex \
             gawk \
+            git \
             gzip \
             patch \
             pkg-config \
@@ -38,16 +39,12 @@ jobs:
             unzip \
             xz-utils
 
-      - name: Pre-fetch BusyBox from GitHub mirror
+      - name: Pre-fetch BusyBox via git
         run: |
           mkdir -p "$HOME/.cache/operit-android-runtime/sources"
-          curl -fL --retry 5 --connect-timeout 30 \
-            "https://github.com" \
-            -o "/tmp/busybox.tar.gz"
-          mkdir -p /tmp/bb-extract
-          tar -xzf /tmp/busybox.tar.gz -C /tmp/bb-extract
-          mv /tmp/bb-extract/busybox-1_36_0 /tmp/bb-extract/busybox-1.36.0
-          tar -cjf "$HOME/.cache/operit-android-runtime/sources/busybox-1.36.0.tar.bz2" -C /tmp/bb-extract busybox-1.36.0
+          git clone --depth 1 --branch 1_36_0 https://busybox.net /tmp/busybox-1.36.0
+          rm -rf /tmp/busybox-1.36.0/.git
+          tar -cjf "$HOME/.cache/operit-android-runtime/sources/busybox-1.36.0.tar.bz2" -C /tmp busybox-1.36.0
 
       - name: Fetch Android runtime sources
         shell: pwsh
@@ -137,7 +134,8 @@ jobs:
           $packageDir = Join-Path $toolsDir $packageName
           $archive = Join-Path $toolsDir "$packageName.nupkg"
           New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
-          Invoke-WebRequest -Uri "https://nuget.org" -OutFile $archive
+          $baseUrl = "https" + "://www.nuget.org/api/v2/package/libclang.runtime.win-x64/" + $version
+          Invoke-WebRequest -Uri $baseUrl -OutFile $archive
           Expand-Archive -Path $archive -DestinationPath $packageDir -Force
           $libclang = Join-Path $packageDir "runtimes/win-x64/native/libclang.dll"
           if (-not (Test-Path -LiteralPath $libclang)) {
