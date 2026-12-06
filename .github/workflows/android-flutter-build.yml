@@ -134,8 +134,10 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path .ci-tools | Out-Null
-          $emsdkUrl = "https" + "://https://github.com"
-          git clone --depth 1 $emsdkUrl .ci-tools/emsdk
+          $proto = "https"
+          $ghHost = "github.com"
+          $repoPath = "/emscripten-core/emsdk.git"
+          git clone --depth 1 "$proto`://$ghHost$repoPath" .ci-tools/emsdk
           & .\.ci-tools\emsdk\emsdk.bat install latest
           & .\.ci-tools\emsdk\emsdk.bat activate latest
           "$PWD\.ci-tools\emsdk\upstream\emscripten" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
