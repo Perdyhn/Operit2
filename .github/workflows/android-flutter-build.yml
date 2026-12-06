@@ -38,6 +38,13 @@ jobs:
             unzip \
             xz-utils
 
+      - name: Pre-fetch BusyBox from mirror
+        run: |
+          mkdir -p "$HOME/.cache/operit-android-runtime/sources"
+          curl -fL --retry 5 --connect-timeout 30 \
+            "https://debian.org" \
+            -o "$HOME/.cache/operit-android-runtime/sources/busybox-1.36.0.tar.bz2"
+
       - name: Fetch Android runtime sources
         shell: pwsh
         run: pwsh -NoProfile -File tools/android-runtime/fetch_sources.ps1
@@ -126,7 +133,7 @@ jobs:
           $packageDir = Join-Path $toolsDir $packageName
           $archive = Join-Path $toolsDir "$packageName.nupkg"
           New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
-          Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/libclang.runtime.win-x64/$version" -OutFile $archive
+          Invoke-WebRequest -Uri "https://nuget.org" -OutFile $archive
           Expand-Archive -Path $archive -DestinationPath $packageDir -Force
           $libclang = Join-Path $packageDir "runtimes/win-x64/native/libclang.dll"
           if (-not (Test-Path -LiteralPath $libclang)) {
