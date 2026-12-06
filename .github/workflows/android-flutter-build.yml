@@ -31,14 +31,21 @@ jobs:
             curl \
             diffutils \
             dpkg-dev \
+            emscripten \
             flex \
             gawk \
             gzip \
             patch \
             pkg-config \
+            python3 \
             tar \
             unzip \
             xz-utils
+
+      - name: Pre-build USearch WASM on Linux
+        run: |
+          mkdir -p plugins/packages/buildin/character_cards/resources
+          python3 plugins/packages/buildin/character_cards/vendor/usearch/build.py || true
 
       - name: Prepare BusyBox source via apt-get source
         run: |
@@ -130,7 +137,7 @@ jobs:
         shell: pwsh
         run: cargo install wasm-bindgen-cli --version 0.2.122 --locked
 
-      - name: Install CI Emscripten SDK
+      - name: Install CI Emscripten SDK (3.1.74)
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path .ci-tools | Out-Null
@@ -138,8 +145,8 @@ jobs:
           $ghHost = "github.com"
           $repoPath = "/emscripten-core/emsdk.git"
           git clone --depth 1 "$proto`://$ghHost$repoPath" .ci-tools/emsdk
-          & .\.ci-tools\emsdk\emsdk.bat install latest
-          & .\.ci-tools\emsdk\emsdk.bat activate latest
+          & .\.ci-tools\emsdk\emsdk.bat install 3.1.74
+          & .\.ci-tools\emsdk\emsdk.bat activate 3.1.74
           "$PWD\.ci-tools\emsdk\upstream\emscripten" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
       - name: Prepare Android bindgen libclang
