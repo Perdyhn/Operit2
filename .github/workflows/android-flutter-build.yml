@@ -168,6 +168,12 @@ jobs:
           path: tools/release/work/android-v8
           key: ${{ runner.os }}-${{ runner.arch }}-android-v8-${{ hashFiles('tools/build_scripts/prepare_android_v8.py', 'apps/flutter/native/operit-flutter-bridge/Cargo.lock') }}
 
+      - name: Install CI TypeScript compiler
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path .ci-tools/typescript | Out-Null
+          npm install --prefix .ci-tools/typescript --no-save typescript
+
       - name: Build and package Android app
         shell: pwsh
         run: |
