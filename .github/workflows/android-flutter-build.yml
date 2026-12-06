@@ -124,7 +124,11 @@ jobs:
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN_VERSION }}
-          targets: aarch64-linux-android
+          targets: aarch64-linux-android,wasm32-unknown-unknown
+
+      - name: Install wasm-bindgen-cli
+        shell: pwsh
+        run: cargo install wasm-bindgen-cli --version 0.2.122 --locked
 
       - name: Prepare Android bindgen libclang
         shell: pwsh
@@ -184,7 +188,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path .ci-tools/typescript | Out-Null
-          npm install --prefix .ci-tools/typescript --no-save typescript@5.9.2
+          npm install --prefix .ci-tools/typescript --no-audit --no-fund typescript@5.9.3
 
       - name: Build and package Android app
         shell: pwsh
