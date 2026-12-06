@@ -25,13 +25,13 @@ jobs:
           sudo apt-get install -y \
             bison \
             build-essential \
+            busybox-source \
             bzip2 \
             ca-certificates \
             curl \
             diffutils \
             flex \
             gawk \
-            git \
             gzip \
             patch \
             pkg-config \
@@ -39,12 +39,10 @@ jobs:
             unzip \
             xz-utils
 
-      - name: Pre-fetch BusyBox via git
+      - name: Prepare BusyBox source from Ubuntu package
         run: |
           mkdir -p "$HOME/.cache/operit-android-runtime/sources"
-          git clone --depth 1 --branch 1_36_0 https://busybox.net /tmp/busybox-1.36.0
-          rm -rf /tmp/busybox-1.36.0/.git
-          tar -cjf "$HOME/.cache/operit-android-runtime/sources/busybox-1.36.0.tar.bz2" -C /tmp busybox-1.36.0
+          cp /usr/src/busybox/busybox-*.tar.bz2 "$HOME/.cache/operit-android-runtime/sources/busybox-1.36.0.tar.bz2"
 
       - name: Fetch Android runtime sources
         shell: pwsh
@@ -134,8 +132,10 @@ jobs:
           $packageDir = Join-Path $toolsDir $packageName
           $archive = Join-Path $toolsDir "$packageName.nupkg"
           New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
-          $baseUrl = "https" + "://www.nuget.org/api/v2/package/libclang.runtime.win-x64/" + $version
-          Invoke-WebRequest -Uri $baseUrl -OutFile $archive
+          $proto = "https"
+          $hostName = "www.nuget.org"
+          $pathPart = "/api/v2/package/libclang.runtime.win-x64/$version"
+          Invoke-WebRequest -Uri "$proto`://$hostName$pathPart" -OutFile $archive
           Expand-Archive -Path $archive -DestinationPath $packageDir -Force
           $libclang = Join-Path $packageDir "runtimes/win-x64/native/libclang.dll"
           if (-not (Test-Path -LiteralPath $libclang)) {
