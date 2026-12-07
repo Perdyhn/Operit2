@@ -31,21 +31,14 @@ jobs:
             curl \
             diffutils \
             dpkg-dev \
-            emscripten \
             flex \
             gawk \
             gzip \
             patch \
             pkg-config \
-            python3 \
             tar \
             unzip \
             xz-utils
-
-      - name: Pre-build USearch WASM on Linux
-        run: |
-          mkdir -p plugins/packages/buildin/character_cards/resources
-          python3 plugins/packages/buildin/character_cards/vendor/usearch/build.py || true
 
       - name: Prepare BusyBox source via apt-get source
         run: |
@@ -148,6 +141,15 @@ jobs:
           & .\.ci-tools\emsdk\emsdk.bat install 3.1.74
           & .\.ci-tools\emsdk\emsdk.bat activate 3.1.74
           "$PWD\.ci-tools\emsdk\upstream\emscripten" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Install Android SDK CMake 3.22.1
+        shell: pwsh
+        run: |
+          $sdkmanager = Get-ChildItem -Path "$env:ANDROID_HOME\cmdline-tools" -Filter "sdkmanager.bat" -Recurse | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $sdkmanager) {
+            throw "sdkmanager.bat not found under $env:ANDROID_HOME"
+          }
+          "y`ny`ny`ny`ny`n" | & $sdkmanager --sdk_root="$env:ANDROID_HOME" "cmake;3.22.1"
 
       - name: Prepare Android bindgen libclang
         shell: pwsh
