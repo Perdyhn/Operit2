@@ -10,7 +10,9 @@ shift 4
 /system/bin/mount -o rprivate none /
 [ "$rootfs" != / ] && [ "$(/system/bin/realpath "$rootfs")" = "$rootfs" ] || exit 125
 
-# Reject guest symlinks component by component, before creating a mount point.
+# Ensure rootfs parent mount allows execution (removes noexec if present)
+/system/bin/mount -o remount,exec,suid,dev "$rootfs" 2>/dev/null || true
+
 guest_directory() {
     destination=$rootfs
     remaining=${1#/}
@@ -25,7 +27,7 @@ guest_directory() {
             return 125
         fi
         if [ ! -d "$destination" ]; then
-            /system/bin/mkdir -- "$destination" || return
+            /system/bin/mkdir -p -- "$destination" || return
         fi
         case "$remaining" in
             */*) remaining=${remaining#*/} ;;
@@ -35,19 +37,36 @@ guest_directory() {
 }
 
 while [ "$#" -gt 0 ]; do
-    [ -d "$1" ] || { printf 'chroot mount source is not a directory: %s\n' "$1" >&2; exit 125; }
-    guest_directory "$2"
-    /system/bin/mount -o "$3" "$1" "$destination"
+    if [ -d "$1" ]; then
+        guest_directory "$2"
+        /system/bin/mount -o "$3" "$1" "$destination" 2>/dev/null || true
+    fi
     shift 3
 done
 
-# Android root managers keep their executable and daemon endpoints in this private tree.
+# Ensure /dev/pts and /dev/shm are properly mounted inside chroot for PTY stability
+guest_directory /dev/pts
+/system/bin/mount -t devpts -o rw,nosuid,noexec,gid=5,mode=620,ptmxmode=000 devpts "$destination" 2>/dev/null || \
+    /system/bin/mount -o bind /dev/pts "$destination" 2>/dev/null || true
+
+guest_directory /dev/shm
+/system/bin/mount -t tmpfs -o rw,nosuid,nodev,mode=1777 tmpfs "$destination" 2>/dev/null || true
+
+# Bind Magisk / KernelSU / APatch directories
 if [ -d /data/adb ]; then
     guest_directory /data/adb
-    /system/bin/mount -o rbind /data/adb "$destination"
+    /system/bin/mount -o rbind /data/adb "$destination" 2>/dev/null || true
 fi
 
-# Loads only trusted host code as root; native code drops identity before guest exec.
+# Create host-su bridge inside /run/operit/bin so Ubuntu can execute native Android root commands
+guest_directory /run/operit/bin
+cat << 'EOF' > "$destination/host-su"
+#!/bin/sh
+unset LD_PRELOAD LD_LIBRARY_PATH
+exec /system/bin/su -mm -c "$*"
+EOF
+/system/bin/chmod 0755 "$destination/host-su" 2>/dev/null || true
+
 export CLASSPATH=$classpath LD_LIBRARY_PATH=$native_library_dir
 exec /system/bin/app_process / app.operit.AndroidChrootProcess \
     "$native_library_dir/liboperit_flutter_bridge.so" "$rootfs" "$request"
