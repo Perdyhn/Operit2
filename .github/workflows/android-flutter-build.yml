@@ -36,6 +36,7 @@ jobs:
             gzip \
             patch \
             pkg-config \
+            qemu-user-static \
             tar \
             unzip \
             xz-utils
@@ -59,6 +60,48 @@ jobs:
           export ANDROID_NDK_HOME="$HOME/.cache/operit-android-runtime/android-ndk-r29-beta4"
           bash tools/android-runtime/build_android_tools_wsl.sh
           bash tools/android-runtime/build_alpine_rootfs_wsl.sh
+
+      - name: Replace rootfs with Ubuntu 24.04 LTS Minimal (ARM64)
+        run: |
+          WORK_DIR="/tmp/ubuntu-rootfs"
+          ASSET_DIR="apps/flutter/app/android/app/src/main/assets/android-runtime/arm64-v8a"
+          mkdir -p "$WORK_DIR" "$ASSET_DIR"
+
+          # Download Ubuntu 24.04 LTS Base ARM64
+          BASE_URL="https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release"
+          TARBALL=$(curl -fsSL "$BASE_URL/" | grep -oE 'ubuntu-base-24\.04\.[0-9]+-base-arm64\.tar\.gz' | sort -V | tail -n 1)
+          echo "Downloading $TARBALL..."
+          curl -fsSL "$BASE_URL/$TARBALL" -o /tmp/ubuntu-base.tar.gz
+
+          sudo tar -xzf /tmp/ubuntu-base.tar.gz -C "$WORK_DIR"
+
+          # Konfigurasi DNS & apt agar lancar di Android proot/chroot
+          printf "nameserver 8.8.8.8\nnameserver 1.1.1.1\n" | sudo tee "$WORK_DIR/etc/resolv.conf" > /dev/null
+          echo 'APT::Sandbox::User "root";' | sudo tee "$WORK_DIR/etc/apt/apt.conf.d/99proot-fix" > /dev/null
+
+          # Buat folder standar yang dibutuhkan saat bind mount di Android
+          sudo mkdir -p "$WORK_DIR/dev/pts" "$WORK_DIR/dev/shm" "$WORK_DIR/proc" "$WORK_DIR/sys" \
+                        "$WORK_DIR/sdcard" "$WORK_DIR/storage" "$WORK_DIR/system" "$WORK_DIR/apex" \
+                        "$WORK_DIR/linkerconfig" "$WORK_DIR/data/adb" "$WORK_DIR/data/local/tmp" \
+                        "$WORK_DIR/run/operit/bin" "$WORK_DIR/workspace" "$WORK_DIR/root"
+
+          # Pastikan /bin/bash tersedia (di Ubuntu /bin adalah symlink ke /usr/bin)
+          if [ ! -e "$WORK_DIR/bin/bash" ]; then
+            sudo ln -sf /usr/bin/bash "$WORK_DIR/bin/bash"
+          fi
+
+          # Konfigurasi .bashrc root
+          sudo tee -a "$WORK_DIR/root/.bashrc" > /dev/null << 'EOF'
+          export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/root/.npm-global/bin:/run/operit/bin"
+          export DEBIAN_FRONTEND=noninteractive
+          EOF
+
+          # Bungkus ulang menjadi rootfs.tar.gz.bin & update SHA256
+          sudo tar -czf "$ASSET_DIR/rootfs.tar.gz.bin" -C "$WORK_DIR" .
+          sudo chown $(id -u):$(id -g) "$ASSET_DIR/rootfs.tar.gz.bin"
+          sha256sum "$ASSET_DIR/rootfs.tar.gz.bin" | awk '{print $1}' > "$ASSET_DIR/rootfs.tar.gz.bin.sha256"
+
+          sudo rm -rf "$WORK_DIR" /tmp/ubuntu-base.tar.gz
 
       - name: Upload Android terminal runtime
         uses: actions/upload-artifact@v4
