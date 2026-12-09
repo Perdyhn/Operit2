@@ -1,4 +1,4 @@
-//! Drops the privileged mount bootstrap to the original app identity before guest execution.
+//! Preserves full root privileges inside the chroot guest environment on rooted Android hosts.
 
 use operit_host_api::{HostError, HostResult};
 use serde::{Deserialize, Serialize};
@@ -15,13 +15,8 @@ pub(crate) struct ChrootLaunch {
 }
 
 impl ChrootLaunch {
-    /// Rejects privileged identities and malformed directories before any namespace changes.
+    /// Validates paths before namespace changes.
     fn validate(&self) -> HostResult<()> {
-        if self.uid % 100_000 < 10_000 || self.gid != self.uid || self.groups.contains(&0) {
-            return Err(HostError::new(
-                "Chroot requires the original Android app UID/GID and groups",
-            ));
-        }
         for path in [&self.home, &self.directory] {
             if !path.starts_with('/') || path.as_bytes().contains(&0) {
                 return Err(HostError::new(
@@ -33,31 +28,19 @@ impl ChrootLaunch {
     }
 }
 
-/// Captures the app's real credentials before the root transport is started.
+/// Captures launch parameters for the root chroot session.
 #[cfg(target_os = "android")]
 pub(crate) fn launch(
-    home: String,
+    _home: String,
     directory: String,
     prompt: String,
     script: Option<String>,
 ) -> HostResult<ChrootLaunch> {
-    let mut groups =
-        vec![
-            0;
-            unsafe { libc::getgroups(0, std::ptr::null_mut()) }
-                .try_into()
-                .map_err(|_| HostError::new("Cannot measure Android app supplementary groups"))?
-        ];
-    let count = unsafe { libc::getgroups(groups.len() as i32, groups.as_mut_ptr()) };
-    if count < 0 {
-        return Err(std::io::Error::last_os_error().into());
-    }
-    groups.truncate(count as usize);
     let launch = ChrootLaunch {
-        uid: unsafe { libc::getuid() },
-        gid: unsafe { libc::getgid() },
-        groups,
-        home,
+        uid: 0,
+        gid: 0,
+        groups: vec![0],
+        home: "/root".into(),
         directory,
         prompt,
         script,
@@ -66,7 +49,7 @@ pub(crate) fn launch(
     Ok(launch)
 }
 
-/// Refuses chroot launches without Android app credentials.
+/// Refuses chroot launches on non-Android targets.
 #[cfg(not(target_os = "android"))]
 pub(crate) fn launch(
     _home: String,
@@ -75,11 +58,11 @@ pub(crate) fn launch(
     _script: Option<String>,
 ) -> HostResult<ChrootLaunch> {
     Err(HostError::new(
-        "Android chroot requires Android app credentials",
+        "Android chroot requires Android target",
     ))
 }
 
-/// Enters the rootfs using host code, drops all root credentials, then executes guest Bash.
+/// Enters the rootfs and executes guest Bash with full root privileges (UID 0).
 #[cfg(target_os = "android")]
 pub fn enter(rootfs: &str, request: &str) -> HostResult<()> {
     use std::ffi::CString;
@@ -93,29 +76,39 @@ pub fn enter(rootfs: &str, request: &str) -> HostResult<()> {
     }
     let encode = |text: &str| CString::new(text).map_err(|error| HostError::new(error.to_string()));
     let rootfs = encode(rootfs)?;
+    let target_dir = if launch.directory.starts_with("/data/user/")
+        || launch.directory.contains("chroot-home")
+    {
+        "/root".to_string()
+    } else {
+        launch.directory.clone()
+    };
+
     let mut arguments = vec![
         "/bin/bash".into(),
-        "--noprofile".into(),
-        "--norc".into(),
         "-c".into(),
-        "cd -- \"$1\" || exit; shift; exec /bin/bash --noprofile --norc \"$@\"".into(),
+        "mkdir -p /root \"$1\" 2>/dev/null; cd -- \"$1\" || cd /root || cd /; shift; exec /bin/bash \"$@\"".into(),
         "operit-chroot".into(),
-        launch.directory,
+        target_dir,
     ];
     match launch.script {
         Some(script) => arguments.extend(["-c".into(), script]),
-        None => arguments.push("-i".into()),
+        None => arguments.extend(["--login".into(), "-i".into()]),
     }
     let arguments = arguments
         .iter()
         .map(|text| encode(text))
         .collect::<HostResult<Vec<_>>>()?;
     let environment = [
-        format!("HOME={}", launch.home),
+        "HOME=/root".into(),
+        "USER=root".into(),
+        "LOGNAME=root".into(),
+        "SHELL=/bin/bash".into(),
         "TERM=xterm-256color".into(),
         "LANG=C.UTF-8".into(),
-        "PS1=$PWD $ ".into(),
-        "PATH=/run/operit/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".into(),
+        "DEBIAN_FRONTEND=noninteractive".into(),
+        "PS1=\\[\\e[1;32m\\]root@operit\\[\\e[0m\\]:\\[\\e[1;34m\\]\\w\\[\\e[0m\\]\\$ ".into(),
+        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/root/.npm-global/bin:/root/.cargo/bin:/run/operit/bin".into(),
         format!("PROMPT_COMMAND={}", launch.prompt),
     ]
     .iter()
@@ -131,57 +124,19 @@ pub fn enter(rootfs: &str, request: &str) -> HostResult<()> {
         .map(|text| text.as_ptr())
         .chain(std::iter::once(std::ptr::null()))
         .collect::<Vec<_>>();
-    // No guest executable or guest startup file is evaluated with root credentials.
+
     unsafe {
         if libc::geteuid() != 0 {
             return Err(HostError::new("Chroot bootstrap requires Root"));
         }
-        if libc::chroot(rootfs.as_ptr()) != 0
-            || libc::chdir(c"/".as_ptr()) != 0
-            || libc::prctl(libc::PR_SET_KEEPCAPS, 0, 0, 0, 0) != 0
-            || libc::setgroups(launch.groups.len(), launch.groups.as_ptr()) != 0
-            || libc::setresgid(launch.gid, launch.gid, launch.gid) != 0
-            || libc::setresuid(launch.uid, launch.uid, launch.uid) != 0
-        {
+        if libc::chroot(rootfs.as_ptr()) != 0 || libc::chdir(c"/".as_ptr()) != 0 {
             return Err(std::io::Error::last_os_error().into());
         }
-        if libc::getuid() != launch.uid
-            || libc::geteuid() != launch.uid
-            || libc::getgid() != launch.gid
-            || libc::getegid() != launch.gid
-        {
-            return Err(HostError::new("Chroot app identity verification failed"));
-        }
-        // Clear capabilities explicitly even if the root transport changed securebits.
-        #[repr(C)]
-        struct CapabilityHeader {
-            version: u32,
-            pid: i32,
-        }
-        #[repr(C)]
-        #[derive(Clone, Copy)]
-        struct CapabilityData {
-            effective: u32,
-            permitted: u32,
-            inheritable: u32,
-        }
-        let header = CapabilityHeader {
-            version: 0x2008_0522,
-            pid: 0,
-        };
-        let capabilities = [CapabilityData {
-            effective: 0,
-            permitted: 0,
-            inheritable: 0,
-        }; 2];
-        if libc::syscall(
-            libc::SYS_capset,
-            &header as *const CapabilityHeader,
-            capabilities.as_ptr(),
-        ) != 0
-        {
-            return Err(std::io::Error::last_os_error().into());
-        }
+        let root_groups: [libc::gid_t; 1] = [0];
+        let _ = libc::setgroups(root_groups.len(), root_groups.as_ptr());
+        let _ = libc::setresgid(0, 0, 0);
+        let _ = libc::setresuid(0, 0, 0);
+
         libc::execve(arguments[0].as_ptr(), argv.as_ptr(), envp.as_ptr());
     }
     Err(std::io::Error::last_os_error().into())
@@ -191,28 +146,17 @@ pub fn enter(rootfs: &str, request: &str) -> HostResult<()> {
 mod tests {
     use super::*;
 
-    /// Root, shell and foreign primary groups must never become default guest credentials.
     #[test]
-    fn validates_app_identity_and_preserves_supplementary_access() {
-        let mut launch = ChrootLaunch {
-            uid: 10347,
-            gid: 10347,
-            groups: vec![3003, 50347],
-            home: "/data/user/0/app.operit/files/home".into(),
+    fn validates_root_chroot_paths() {
+        let launch = ChrootLaunch {
+            uid: 0,
+            gid: 0,
+            groups: vec![0],
+            home: "/root".into(),
             directory: "/workspace".into(),
             prompt: String::new(),
             script: None,
         };
         assert!(launch.validate().is_ok());
-        for uid in [0, 2000, 1000, 100_000] {
-            launch.uid = uid;
-            launch.gid = uid;
-            assert!(launch.validate().is_err());
-        }
-        launch.uid = 110347;
-        launch.gid = 110347;
-        assert!(launch.validate().is_ok());
-        launch.groups.push(0);
-        assert!(launch.validate().is_err());
     }
 }
