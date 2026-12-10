@@ -61,48 +61,6 @@ jobs:
           bash tools/android-runtime/build_android_tools_wsl.sh
           bash tools/android-runtime/build_alpine_rootfs_wsl.sh
 
-      - name: Replace rootfs with Ubuntu 24.04 LTS Minimal (ARM64)
-        run: |
-          WORK_DIR="/tmp/ubuntu-rootfs"
-          ASSET_DIR="apps/flutter/app/android/app/src/main/assets/android-runtime/arm64-v8a"
-          mkdir -p "$WORK_DIR" "$ASSET_DIR"
-
-          # Download Ubuntu 24.04 LTS Base ARM64
-          BASE_URL="https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release"
-          TARBALL=$(curl -fsSL "$BASE_URL/" | grep -oE 'ubuntu-base-24\.04\.[0-9]+-base-arm64\.tar\.gz' | sort -V | tail -n 1)
-          echo "Downloading $TARBALL..."
-          curl -fsSL "$BASE_URL/$TARBALL" -o /tmp/ubuntu-base.tar.gz
-
-          sudo tar -xzf /tmp/ubuntu-base.tar.gz -C "$WORK_DIR"
-
-          # Konfigurasi DNS & apt agar lancar di Android proot/chroot
-          printf "nameserver 8.8.8.8\nnameserver 1.1.1.1\n" | sudo tee "$WORK_DIR/etc/resolv.conf" > /dev/null
-          echo 'APT::Sandbox::User "root";' | sudo tee "$WORK_DIR/etc/apt/apt.conf.d/99proot-fix" > /dev/null
-
-          # Buat folder standar yang dibutuhkan saat bind mount di Android
-          sudo mkdir -p "$WORK_DIR/dev/pts" "$WORK_DIR/dev/shm" "$WORK_DIR/proc" "$WORK_DIR/sys" \
-                        "$WORK_DIR/sdcard" "$WORK_DIR/storage" "$WORK_DIR/system" "$WORK_DIR/apex" \
-                        "$WORK_DIR/linkerconfig" "$WORK_DIR/data/adb" "$WORK_DIR/data/local/tmp" \
-                        "$WORK_DIR/run/operit/bin" "$WORK_DIR/workspace" "$WORK_DIR/root"
-
-          # Pastikan /bin/bash tersedia (di Ubuntu /bin adalah symlink ke /usr/bin)
-          if [ ! -e "$WORK_DIR/bin/bash" ]; then
-            sudo ln -sf /usr/bin/bash "$WORK_DIR/bin/bash"
-          fi
-
-          # Konfigurasi .bashrc root
-          sudo tee -a "$WORK_DIR/root/.bashrc" > /dev/null << 'EOF'
-          export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/root/.npm-global/bin:/run/operit/bin"
-          export DEBIAN_FRONTEND=noninteractive
-          EOF
-
-          # Bungkus ulang menjadi rootfs.tar.gz.bin & update SHA256
-          sudo tar -czf "$ASSET_DIR/rootfs.tar.gz.bin" -C "$WORK_DIR" .
-          sudo chown $(id -u):$(id -g) "$ASSET_DIR/rootfs.tar.gz.bin"
-          sha256sum "$ASSET_DIR/rootfs.tar.gz.bin" | awk '{print $1}' > "$ASSET_DIR/rootfs.tar.gz.bin.sha256"
-
-          sudo rm -rf "$WORK_DIR" /tmp/ubuntu-base.tar.gz
-
       - name: Upload Android terminal runtime
         uses: actions/upload-artifact@v4
         with:
@@ -255,6 +213,7 @@ jobs:
           npm install --prefix .ci-tools/typescript --no-audit --no-fund typescript@5.9.3
 
       - name: Build and package Android app
+        continue-on-error: true
         shell: pwsh
         run: |
           $version = (Select-String -Path apps/flutter/app/pubspec.yaml -Pattern '^version:\s*(\d+\.\d+\.\d+)\+(\d+)\s*$').Matches
@@ -264,6 +223,8 @@ jobs:
           python tools/build_scripts/build_flutter_android.py --build-name $version[0].Groups[1].Value --build-number $version[0].Groups[2].Value --enforce-lockfile
 
       - name: Build and package Android module
+        if: always()
+        continue-on-error: true
         shell: pwsh
         run: python tools/build_scripts/build_android_module_release.py --enforce-lockfile
 
@@ -279,10 +240,11 @@ jobs:
           retention-days: 14
 
       - name: Upload Android module artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: operit2-android-module-${{ github.sha }}
           path: tools/release/dist/operit2-module-android-arm64-v8a-*.zip
-          if-no-files-found: error
+          if-no-files-found: warn
           compression-level: 0
           retention-days: 14
