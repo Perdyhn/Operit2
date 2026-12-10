@@ -94,6 +94,134 @@ jobs:
           name: operit2-android-runtime-${{ github.sha }}
           path: apps/flutter/app/android/app/src/main
 
+      - name: Generate Indonesian localization (app_id.arb)
+        shell: pwsh
+        run: |
+          $enFile = Get-ChildItem -Path apps/flutter -Filter "app_en.arb" -Recurse | Select-Object -First 1
+          if ($enFile) {
+            $idPath = Join-Path $enFile.DirectoryName "app_id.arb"
+            $json = Get-Content -LiteralPath $enFile.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+            $json.'@@locale' = 'id'
+
+            $dict = @{
+              "terminalProfileSelect" = "Pilih profil terminal"
+              "terminalProfilesUnavailable" = "Tidak ada terminal yang tersedia di perangkat ini."
+              "terminalImplementationNative" = "Terminal bawaan"
+              "terminalImplementationProot" = "Terminal Linux PRoot"
+              "terminalImplementationAndroidSystem" = "Terminal sistem Android"
+              "terminalImplementationChroot" = "Chroot (Root)"
+              "terminalImplementationTermux" = "Termux"
+              "terminalProfileDirectoryMode" = "Direktori awal"
+              "terminalProfileDirectoryHome" = "Beranda Termux"
+              "terminalProfileDirectoryWorkspace" = "Ruang kerja (penyimpanan bersama)"
+              "terminalProfilesTitle" = "Profil terminal"
+              "terminalProfileAdd" = "Tambah profil terminal"
+              "terminalProfileEdit" = "Edit profil terminal"
+              "terminalProfileDelete" = "Hapus profil terminal"
+              "terminalDistributionStorageTitle" = "Distribusi Linux terpasang"
+              "terminalDistributionUninstall" = "Hapus instalan dan bebaskan ruang"
+              "terminalDistributionsTitle" = "Unduh distribusi Linux"
+              "terminalDistributionDownload" = "Unduh dan pasang"
+              "terminalProfileName" = "Nama profil"
+              "terminalProfileImplementation" = "Implementasi terminal dan penerjemah"
+              "terminalProfileRootfs" = "Direktori root filesystem"
+              "terminalProfileMounts" = "Mount direktori"
+              "terminalProfileAddMount" = "Tambah mount"
+              "askOperitHint" = "Tanya Operit"
+              "aiChat" = "Obrolan AI"
+              "fullscreenInput" = "Input layar penuh"
+              "settings" = "Pengaturan"
+              "packageManager" = "Manajer paket"
+              "market" = "Pasar"
+              "addAttachment" = "Tambah lampiran"
+              "attachmentPhoto" = "Foto"
+              "attachmentCamera" = "Kamera"
+              "attachmentFile" = "File"
+              "attachmentScreenContent" = "Konten layar"
+              "attachmentNotifications" = "Notifikasi saat ini"
+              "attachmentLocation" = "Lokasi saat ini"
+              "attachmentPackage" = "Paket"
+              "clearSearch" = "Hapus pencarian"
+              "cancel" = "Batal"
+              "send" = "Kirim"
+              "model" = "Model"
+              "processingInput" = "Memproses input..."
+              "processingMessage" = "Memproses pesan..."
+              "connectingAiService" = "Menghubungkan ke layanan AI..."
+              "receivingAiResponse" = "Menerima respons AI..."
+              "summarizingMemories" = "Meringkas memori..."
+              "executingPlan" = "Menjalankan rencana..."
+              "close" = "Tutup"
+              "create" = "Buat"
+              "save" = "Simpan"
+              "delete" = "Hapus"
+              "search" = "Cari"
+              "loading" = "Memuat"
+              "toolApprovalTitle" = "Permintaan izin alat"
+              "toolApprovalToolLabel" = "Alat"
+              "toolApprovalActionLabel" = "Tindakan"
+              "toolApprovalDeny" = "Tolak"
+              "toolApprovalAllowOnce" = "Izinkan sekali"
+              "toolApprovalAlwaysAllow" = "Selalu izinkan di sesi ini"
+              "chatHistory" = "Riwayat obrolan"
+              "editTitle" = "Ubah judul"
+              "pin" = "Sematkan"
+              "unpin" = "Lepas sematan"
+              "lock" = "Kunci"
+              "unlock" = "Buka kunci"
+              "thinkingProcess" = "Proses berpikir"
+              "files" = "File"
+              "terminal" = "Terminal"
+              "browser" = "Peramban"
+              "openTerminal" = "Buka terminal"
+              "openBrowser" = "Buka peramban"
+              "settingsCategoryModelTitle" = "Model & AI"
+              "settingsCategoryModelSubtitle" = "Model, kunci API, konteks"
+              "settingsCategoryLocalModelsTitle" = "Model Lokal"
+              "settingsCategoryToolsTitle" = "Alat & Izin"
+              "settingsCategoryWorkspaceTitle" = "Ruang Kerja & Peramban"
+              "settingsCategoryGlobalBehaviorTitle" = "Pengaturan Perilaku Global"
+              "settingsCategoryGlobalBehaviorSubtitle" = "Bahasa aplikasi, tata letak obrolan dan input"
+              "settingsCategoryAppearanceTitle" = "Tampilan & Interaksi"
+              "settingsCategoryDataTitle" = "Data & Cadangan"
+              "settingsUsageReportTitle" = "Laporan Penggunaan Token"
+              "settingsCategoryAccessLinksTitle" = "Ruang Perangkat"
+              "settingsCategorySpeechTitle" = "Suara & Pengenalan"
+              "settingsCategoryAboutTitle" = "Tentang Operit2"
+              "settingsAppLanguageTitle" = "Bahasa aplikasi"
+              "settingsAppLanguageSystem" = "Ikuti sistem"
+              "settingsAppLanguageDescription" = "Perubahan langsung diterapkan tanpa perlu memulai ulang."
+              "chatIntroGreeting" = "Ada yang bisa saya bantu?"
+              "chatIntroSubtitle" = "Obrolan baru Anda siap"
+              "chatCopyMessage" = "Salin pesan"
+              "chatEditResend" = "Edit dan kirim ulang"
+              "chatRollbackHere" = "Kembalikan ke titik ini"
+              "chatRegenerate" = "Buat ulang respons"
+              "chatReply" = "Balas"
+              "chatEditMessage" = "Edit pesan"
+              "chatMessageCopied" = "Pesan disalin ke papan klip"
+              "chatSaveResend" = "Simpan dan kirim ulang"
+              "settingsToolsPermissionMode" = "Mode kemampuan AI"
+              "settingsToolsAsk" = "Tanya"
+              "settingsToolsReadOnly" = "Hanya baca"
+              "settingsToolsReadWrite" = "Baca dan tulis"
+              "settingsToolsFullAccess" = "Akses penuh"
+              "appUpdateTitle" = "Perbarui Operit"
+              "appUpdateNow" = "Perbarui sekarang"
+              "appUpdateAvailable" = "Versi baru Operit tersedia"
+            }
+
+            foreach ($key in $dict.Keys) {
+              if ($null -ne $json.PSObject.Properties[$key]) {
+                $json.$key = $dict[$key]
+              }
+            }
+
+            $outText = $json | ConvertTo-Json -Depth 10
+            [System.IO.File]::WriteAllText($idPath, $outText, (New-Object System.Text.UTF8Encoding($false)))
+            Write-Host "Generated $idPath successfully."
+          }
+
       - name: Install bootstrap Dart
         uses: dart-lang/setup-dart@v1
         with:
